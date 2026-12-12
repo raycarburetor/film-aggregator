@@ -279,7 +279,7 @@ export default function GuideApp({ items, query = '' }: { items: Screening[]; qu
   return (
     <div className="tl">
       <a href="/" className="tl-wordmark" aria-label="Indie Cinemas London">
-        {LETTERS.map(l => <Letter key={l.cinema} letter={l} className={cx('tl-letter', !isLive(l.cinema) && 'is-pale')} />)}
+        {LETTERS.map(l => <Letter key={l.cinema} letter={l} className="tl-letter" />)}
       </a>
 
       <div className="tl-controls">
