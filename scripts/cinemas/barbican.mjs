@@ -186,7 +186,9 @@ export async function fetchBarbican() {
             const instances = Array.from(inst.querySelectorAll('.cinema-instance-list__instance'))
             for (const instance of instances) {
               const anchor = instance.querySelector('a[href]')
-              const bookingHref = anchor ? cleanHref(anchor.getAttribute('href') || '') : ''
+              // Sold-out times read "7.00pm (Sold out)" and link nowhere
+              const soldOut = /sold\s*out/i.test(instance.textContent || '')
+              const bookingHref = anchor && !soldOut ? cleanHref(anchor.getAttribute('href') || '') : ''
               const rawText = (anchor?.textContent || instance.textContent || '').replace(/\s+/g, ' ').trim()
               const timeParts = parseTime(rawText)
               const iso = makeISO(dateParts, timeParts)
@@ -198,6 +200,7 @@ export async function fetchBarbican() {
                 start: iso,
                 websiteYear,
                 director,
+                soldOut,
               })
             }
           }
@@ -227,6 +230,7 @@ export async function fetchBarbican() {
           filmUrl: filmHref,
           websiteYear: normalizedYear,
           director: r.director || undefined,
+          soldOut: r.soldOut,
         })
       }
     } catch {}

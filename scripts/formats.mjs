@@ -10,6 +10,9 @@ const TITLE_PATTERNS = [
   // "ScreenTalk" is the Barbican's name for a post-film Q&A
   ['Q&A', /\bq\s*(?:&|and)\s*a\b|\bscreentalk\b/i],
   ['Intro', /(?:\+|\bwith\b|\blive\b).*\bintro(?:duction)?\b|\bintroduced\s+by\b/i],
+  ["Director's cut", /\bdirector['’]?s\s+cut\b/i],
+  ['Theatrical version', /\btheatrical\s+(?:version|cut|editions?)\b/i],
+  ['TV version', /\btv\s+version\b/i],
   ['Live score', /\blive\s+score\b/i],
   ['Sing-along', /\bsing[-\s]?a[-\s]?long\b/i],
 ]

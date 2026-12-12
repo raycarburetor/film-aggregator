@@ -12,6 +12,8 @@
 // **date** portion of `screeningDate` with the **time** parsed from
 // `filmTime`. That keeps us in lockstep with what users see when they book.
 
+import { detectFormats } from '../formats.mjs'
+
 const HOMEPAGE = 'https://thenickel.co.uk/'
 
 const USER_AGENT =
@@ -158,6 +160,8 @@ function mapScreening(row) {
     filmUrl: bookingUrl,
     websiteYear: year,
     director,
+    soldOut: row.capacity > 0 && typeof row.ticketsSold === 'number' ? row.ticketsSold >= row.capacity : undefined,
+    formats: detectFormats(row.format),
   }
 }
 

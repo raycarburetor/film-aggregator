@@ -21,6 +21,7 @@
   --ic-max: 1280px;
   --ic-gutter: clamp(20px, 3vw, 48px);
   --ic-header-h: 82px;
+  --ic-daystrip-h: 66px;
 }
 
 body:has(.ic-app) {
@@ -401,6 +402,41 @@ body:has(.ic-app) {
 }
 .ic-list { display: flex; flex-direction: column; gap: 0; }
 
+/* Day strip: sticky row of days that jumps down the list */
+.ic-daystrip {
+  position: sticky;
+  top: var(--ic-header-h);
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+  height: var(--ic-daystrip-h);
+  margin: 0 calc(var(--ic-gutter) * -1);
+  padding: 6px var(--ic-gutter);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  background: var(--ic-bg);
+  border-bottom: 1px solid var(--ic-hair);
+}
+.ic-daystrip::-webkit-scrollbar { display: none; }
+.ic-app .ic-daystrip__day {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 52px;
+  padding: 0 8px;
+  color: var(--ic-muted);
+  white-space: nowrap;
+  transition: color 120ms, background 120ms;
+}
+.ic-app .ic-daystrip__day:hover { color: var(--ic-fg); }
+.ic-app .ic-daystrip__day.is-active { background: var(--ic-accent); color: var(--ic-fg); }
+.ic-daystrip__weekday { font-size: 11px; line-height: 1.3; letter-spacing: 0.06em; text-transform: uppercase; }
+.ic-daystrip__num { font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+
 /* Day section */
 .ic-day { padding: 0 0 16px; }
 .ic-day__head {
@@ -443,6 +479,10 @@ body:has(.ic-app) {
 }
 .ic-day__dot { color: var(--ic-muted-2); }
 .ic-day__list { display: flex; flex-direction: column; }
+
+/* With the strip pinned, it shows the date; the day headings scroll away */
+.has-daystrip .ic-day { scroll-margin-top: calc(var(--ic-header-h) + var(--ic-daystrip-h)); }
+.has-daystrip .ic-day__head { position: static; }
 
 /* Film row */
 .ic-film {
@@ -662,6 +702,19 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
 .ic-showlist__row:first-child { border-top: 0; }
 .ic-showlist__cinema { font-size: 15px; color: var(--ic-fg-2); letter-spacing: 0.01em; padding-top: 10px; }
 .ic-showlist__times { display: flex; flex-wrap: wrap; gap: 6px 10px; padding-bottom: 10px; }
+/* A showtime and its "add to calendar" button */
+.ic-show { display: inline-flex; align-items: stretch; }
+.ic-show__cal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  border: 1px solid var(--ic-hair);
+  border-left: 0;
+  color: var(--ic-muted);
+  transition: background 120ms, color 120ms;
+}
+.ic-show__cal:hover { background: var(--ic-accent); border-color: var(--ic-accent); color: var(--ic-fg); }
 .ic-time-link {
   font-family: var(--ic-f-mono);
   font-size: 15px;
@@ -992,6 +1045,10 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   }
   .ic-cal { padding: 16px; }
 
+  /* A week fits across the screen; longer ranges scroll */
+  .ic-daystrip { gap: 2px; }
+  .ic-app .ic-daystrip__day { flex: 1 0 46px; min-width: 46px; padding: 0 2px; }
+
   /* Day header: stack date + stats */
   .ic-day__head {
     display: flex;
@@ -1083,7 +1140,9 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
     padding: 0;
   }
   .ic-showlist__cinema { font-size: 14px; padding-bottom: 4px; }
-  .ic-time-link { font-size: 14px; padding: 4px 7px; }
+  .ic-showlist__times { gap: 8px 10px; }
+  .ic-time-link { font-size: 14px; padding: 9px 9px; }
+  .ic-show__cal { min-width: 40px; }
 
   /* Main padding */
   .ic-main { padding: 8px var(--ic-gutter) 60px; }
