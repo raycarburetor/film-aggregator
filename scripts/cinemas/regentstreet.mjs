@@ -22,6 +22,7 @@ const QUERY = `query ($date: String, $siteIds: [ID]) {
     data {
       id
       time
+      seatsRemaining
       movie {
         id
         name
@@ -143,6 +144,7 @@ function mapScreening(row) {
     director,
     synopsis,
     genres,
+    soldOut: typeof row.seatsRemaining === 'number' ? row.seatsRemaining <= 0 : undefined,
   }
 }
 

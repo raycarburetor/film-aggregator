@@ -252,6 +252,11 @@ export async function fetchCastle() {
         }
       }
 
+      // Castle's own script marks sold-out buttons with `is-sold-out`
+      const buttons = Array.from(document.querySelectorAll('a.performance-button[href]'))
+      const soldByUrl = new Map(buttons.map(b => [normaliseUrl(b.getAttribute('href')), b.classList.contains('is-sold-out')]))
+      for (const i of out) i.soldOut = soldByUrl.get(i.bookingUrl)
+
       // Deduplicate by title + start time
       const seen = new Set()
       return out.filter((i) => {

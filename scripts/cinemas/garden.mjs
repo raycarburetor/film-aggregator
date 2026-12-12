@@ -1,6 +1,32 @@
 // scripts/cinemas/garden.mjs
 import { chromium as pwChromium } from 'playwright'
 
+const COUNTRIES = (() => {
+  const names = new Intl.DisplayNames(['en'], { type: 'region' })
+  const out = new Set(['uk', 'usa', 'us', 'england', 'scotland', 'wales', 'ussr', 'soviet union', 'west germany',
+    'east germany', 'czechoslovakia', 'yugoslavia', 'czech republic', 'hong kong', 'palestine', 'turkey', 'burma', 'macau', 'ivory coast'])
+  for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+    const code = String.fromCharCode(a, b)
+    const name = names.of(code)
+    if (name && name !== code) out.add(name.toLowerCase())
+  }
+  return out
+})()
+
+// "Lav Diaz, Portugal, Spain, 2025, 160m." → "Lav Diaz"
+// "Jean-Pierre Dardenne, Luc Dardenne, Belgium, 2025, 105m." → both names
+export function directorFromStats(stats) {
+  const text = String(stats || '')
+  const year = text.match(/,\s*(?:19|20)\d{2}\b/)
+  if (!year) return undefined
+  const names = []
+  for (const part of text.slice(0, year.index).split(',').map(p => p.trim()).filter(Boolean)) {
+    if (COUNTRIES.has(part.toLowerCase().replace(/\./g, ''))) break
+    names.push(part)
+  }
+  return names.length ? names.join(', ') : undefined
+}
+
 /**
  * Scrape The Garden Cinema listings from the homepage calendar view.
  * Source: https://www.thegardencinema.co.uk/
@@ -146,15 +172,23 @@ export async function fetchGarden() {
         return pairs
       }
 
+      // Per-showtime tags worth a badge
+      const FORMAT_TAGS = { 'ext-q_and_a': 'Q&A', 'ext-intro': 'Intro', 'ext-hoh': 'HOH' }
+
       // Strategy A: Title/Stats/Screeningtimes blocks (as described)
       const titleNodes = Array.from(document.querySelectorAll('h1.films-list__by-date__film__title'))
       for (const t of titleNodes) {
-        const title = (t.textContent || '').replace(/\s+/g, ' ').trim()
+        const rawTitle = (t.textContent || '').replace(/\s+/g, ' ').trim()
+        // The age rating ("15", "Rating TBC") is a span inside the title
+        const titleClone = t.cloneNode(true)
+        titleClone.querySelectorAll('.films-list__by-date__film__rating').forEach(n => n.remove())
+        const title = (titleClone.textContent || '').replace(/\s+/g, ' ').trim()
         const titleLink = t.querySelector('a[href]')
         const filmUrl = titleLink ? cleanUrl(titleLink.getAttribute('href') || '') : ''
         const root = t.closest('.films-list__by-date__film') || t.parentElement || document
         const statsEl = root.querySelector('div.films-list__by-date__film__stats')
         const websiteYear = extractYearFromStats(statsEl)
+        const statsText = (statsEl?.textContent || '').replace(/\s+/g, ' ').trim()
         const timesRoot = root.querySelector('div.films-list__by-date__film__screeningtimes') || root
 
         const collected = []
@@ -192,7 +226,14 @@ export async function fetchGarden() {
               if (ap === 'am' && hour === 12) hour = 0
               const when = new Date(baseYear, baseMonth, baseDay, hour, minute)
               if (isNaN(when)) continue
-              collected.push({ when, href: a.getAttribute('href') || filmUrl })
+              const show = a.closest('.screening-panel.screening')
+              const formats = Object.keys(FORMAT_TAGS).filter(c => show?.querySelector(`.${c}`)).map(c => FORMAT_TAGS[c])
+              collected.push({
+                when,
+                href: a.getAttribute('href') || filmUrl,
+                soldOut: show ? show.classList.contains('sold-out') : undefined,
+                formats,
+              })
             }
           }
         }
@@ -233,18 +274,22 @@ export async function fetchGarden() {
           }
         }
 
-        for (const { when, href } of collected) {
+        for (const { when, href, soldOut, formats } of collected) {
           if (!title || !when) continue
           const y = websiteYear
           const safeYear = (typeof y === 'number' && y >= 1895 && y <= when.getFullYear()) ? y : undefined
           out.push({
-            id: `garden-${title}-${when.toISOString()}`.replace(/\W+/g, ''),
+            // Keep the raw title here: changing ids would orphan existing DB rows
+            id: `garden-${rawTitle}-${when.toISOString()}`.replace(/\W+/g, ''),
             filmTitle: title,
             cinema: 'garden',
             screeningStart: when.toISOString(),
             bookingUrl: cleanUrl(href || filmUrl),
             filmUrl,
             websiteYear: safeYear,
+            statsText,
+            soldOut,
+            formats,
           })
         }
       }
@@ -522,6 +567,12 @@ export async function fetchGarden() {
       const t = new Date(s.screeningStart).getTime()
       return t >= now && t <= maxTs
     })
+    for (const s of screenings) {
+      const d = directorFromStats(s.statsText)
+      if (d) s.director = d
+      delete s.statsText
+    }
+
     // Detail pass for director on any remaining items missing one
     try {
       const dpage = await ctx.newPage()

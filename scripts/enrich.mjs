@@ -11,6 +11,11 @@ function normalizeTitleForSearch(title) {
   if (presentsIdx !== -1) {
     s = s.slice(presentsIdx + 'presents:'.length)
   }
+  // "London Film Week presents Rose" → "Rose". No dash or colon before
+  // "presents": "Guinea Fowl - Film Club presents …" starts with the film.
+  s = s.replace(/^[^:\-–—]{2,60}?\bpresents\s+(?=\S)/i, '')
+  // "Patience (After Sebald) with Director Grant Gee"
+  s = s.replace(/\s+with\s+director\s+\S.*$/i, '')
   // Drop common suffix adornments that hurt search matching
   s = s
     // remove trailing ": Naturist Screening" style labels
@@ -24,7 +29,7 @@ function normalizeTitleForSearch(title) {
     // remove any parenthetical/trailing bracketed notes e.g. (1972), (Q&A), (4K), [35mm]
     .replace(/\s*[\[(][^\])]*[\])]/g, ' ')
     // remove hyphenated marketing suffixes e.g. "- 25th Anniversary", "- 4K Restoration", "- Director's Cut"
-    .replace(/\s*[-–—]\s*(\d+\w*\s+anniversary|\d+k\s+restoration|restored|director'?s\s+cut|theatrical\s+cut|remastered|preview|qa|q&a|uncut(?:\s+version)?)\s*$/i, '')
+    .replace(/\s*[-–—]\s*(\d+\w*\s+anniversary|\d+k\s+restoration|restored|director'?s\s+cut|theatrical\s+(?:cut|version)|tv\s+version|remastered|preview|qa|q&a|uncut(?:\s+version)?)\s*$/i, '')
     // remove trailing segments with series/format/venue/promotional info (after colon or hyphen)
     .replace(/\s*[:\-–—]\s*(classics\s+presented.*|presented\s+by.*|halloween\s+at.*|at\s+genesis.*|soft\s+limit\s+cinema.*|cult\s+classic\s+collective.*|studio\s+screening.*|double\s+bill.*|film\s+festival.*|in\s+(?:35|70)\s*mm.*|on\s+(?:35|70)\s*mm.*)\s*$/i, '')
     // remove trailing UK/US rating tokens (parenthesized or standalone), allow optional *
@@ -155,6 +160,8 @@ export async function enrichWithTMDb(items, region='GB') {
         if (al === 'chaplin' && bl === 'chaplin') {
           if ((af === 'charlie' && bf === 'charles') || (af === 'charles' && bf === 'charlie')) return true
         }
+        // Middle name vs initial: "William David Caballero" / "William D. Caballero"
+        if (af === bf && al === bl && aRest.length > 1 && bRest.length > 1 && aRest[0][0] === bRest[0][0]) return true
         // Transliteration variants: same surname, first name one letter apart
         // (Andrey/Andrei Zvyagintsev). Title and year already narrowed the match.
         if (al && al === bl && af.length >= 5 && af.length === bf.length) {
@@ -371,6 +378,10 @@ export async function enrichWithTMDb(items, region='GB') {
       it.releaseDate = det.release_date || m.release_date || it.releaseDate
       it.synopsis = det.overview || it.synopsis
       it.genres = (det.genres || []).map(g => g.name)
+      // Film running time only; used as the end time of calendar entries
+      if (!it.screeningEnd && det.runtime > 0) {
+        it.screeningEnd = new Date(Date.parse(it.screeningStart) + det.runtime * 60_000).toISOString()
+      }
       const dir = tmdbDirs[0]
       // Director should only ever be populated by TMDb
       it.director = dir || undefined

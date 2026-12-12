@@ -129,6 +129,8 @@ export async function fetchRio() {
               screeningStart: iso,
               bookingUrl,
               filmUrl,
+              soldOut: p?.IsSoldOut === 'Y' ? true : p?.IsSoldOut === 'N' ? false : undefined,
+              formats: [p?.QA === 'Y' && 'Q&A', p?.HoH === 'Y' && 'HOH'].filter(Boolean),
               // websiteYear intentionally omitted for now; fine-tune later.
             })
           }

@@ -1,22 +1,10 @@
 'use client'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CinemaKey, Screening } from '@/types'
+import { CINEMAS } from '@/lib/cinemas'
 import { foldText } from '@/lib/filters'
+import { displayTitle } from '@/lib/title'
 
-const CINEMAS: { key: CinemaKey; label: string }[] = [
-  { key: 'bfi', label: 'BFI Southbank' },
-  { key: 'princecharles', label: 'Prince Charles Cinema' },
-  { key: 'ica', label: 'ICA' },
-  { key: 'castle', label: 'The Castle Cinema' },
-  { key: 'garden', label: 'The Garden Cinema' },
-  { key: 'genesis', label: 'Genesis Cinema' },
-  { key: 'closeup', label: 'Close-Up' },
-  { key: 'barbican', label: 'Barbican' },
-  { key: 'rio', label: 'Rio Cinema' },
-  { key: 'cinelumiere', label: 'Ciné Lumière' },
-  { key: 'nickel', label: 'The Nickel' },
-  { key: 'regentstreet', label: 'Regent Street Cinema' },
-]
 const CINEMA_LABEL: Record<string, string> = Object.fromEntries(CINEMAS.map(c => [c.key, c.label]))
 // "The Castle Cinema" → "Castle", for rows that name two cinemas
 const CINEMA_SHORT: Record<string, string> = Object.fromEntries(
@@ -45,25 +33,6 @@ function addDaysKey(n: number) {
 
 function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(' ')
-}
-
-function displayTitle(title: string) {
-  if (!title) return title
-  let s = String(title)
-  s = s.replace(/^\s*(?:preview|relaxed\s+screening|members'?\s*screening|parent\s*&\s*baby\s*screening)\s*[:\-–—]\s*/i, '')
-  s = s.replace(/^\s*(?:parent\s*(?:and|&)?\s*baby|family\s*film\s*club)\s*[:\-–—]\s*/i, '')
-  s = s.replace(/^\s*[^:]{0,80}\bscreening\s*[:\-–—]\s*/i, '')
-  s = s.replace(/\s*\((?:19|20)\d{2}\)\s*$/i, '')
-  s = s.replace(/\s*\(uncut\)\s*$/i, '')
-  s = s.replace(/\s*\+\s*(?:post[- ]?screening\s+)?(?:q\s*&\s*a|q\s*and\s*a|qa)(?:[^)]*)?\s*$/i, '')
-  s = s.replace(/\s*(?:[-:])?\s*with\s+[^)]*(?:q\s*&\s*a|q\s*and\s*a|qa)\s*$/i, '')
-  s = s.replace(/\s*\((?:U|PG|12A?|15|18|R|NR|PG-13|PG13|NC-17)\*?\)\s*$/i, '')
-  s = s.replace(/\s+\b(?:U|PG|12A?|15|18|R|NR|PG-13|PG13|NC-17)\*?\b\s*$/i, '')
-  s = s.replace(/\s*[\[(][^)\]]*(?:anniversary|restoration|remastered|director'?s\s+cut|theatrical\s+cut|preview|q&a|qa|uncut(?:\s+version)?|(?:35|70)\s*mm|[24]k|imax|extended|special\s+edition|double\s+bill|presented\s+in\s+(?:35|70)\s*mm)[^)\]]*[\])]\s*$/i, '')
-  s = s.replace(/\s*\b4\s*k\s*restoration\b\s*$/i, '')
-  s = s.replace(/\s+uncut\s*$/i, '')
-  s = s.replace(/\s{2,}/g, ' ').trim()
-  return s
 }
 
 function detectFormats(title: string): string[] {
@@ -115,6 +84,49 @@ const DEFAULT_FILTERS: Filters = {
   minLb: null,
   watchlist: '',
   searchAllDates: true,
+}
+
+// Filters ↔ query string, so a filtered page can be linked to. Only
+// non-default values are written.
+function filtersToQuery(f: Filters): Record<string, string> {
+  const out: Record<string, string> = {}
+  const q = f.q.trim()
+  if (q) out.q = q
+  if (!isSearchingAllDates(f)) {
+    if (f.customDay) out.day = f.customDay
+    // Alongside a search, even the default window is stated: it means "only these dates"
+    else if (q || f.window !== DEFAULT_FILTERS.window) out.window = f.window
+  }
+  if (f.cinemas.length) out.cinemas = f.cinemas.join(',')
+  if (f.genre) out.genre = f.genre
+  if (f.decades.length) out.decades = f.decades.join(',')
+  if (f.minLb != null) out.minLb = String(f.minLb)
+  if (f.watchlist) out.watchlist = f.watchlist
+  return out
+}
+
+const FILTER_PARAMS = ['q', 'day', 'window', 'cinemas', 'genre', 'decades', 'minLb', 'watchlist']
+
+// null when the URL carries no filters
+function filtersFromQuery(sp: URLSearchParams): Filters | null {
+  if (!FILTER_PARAMS.some(k => sp.get(k))) return null
+  const list = (k: string) => (sp.get(k) || '').split(',').filter(Boolean)
+  const day = sp.get('day') || ''
+  const win = sp.get('window')
+  const minLb = Number(sp.get('minLb'))
+  return {
+    ...DEFAULT_FILTERS,
+    q: sp.get('q') || '',
+    window: win === 'today' || win === 'week' || win === 'month' ? win : DEFAULT_FILTERS.window,
+    // A linked day that has since passed would leave the page empty
+    customDay: /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= todayKey() ? day : null,
+    cinemas: CINEMAS.map(c => c.key).filter(k => list('cinemas').includes(k)),
+    genre: sp.get('genre') || '',
+    decades: list('decades').filter(d => /^\d{3}0s$/.test(d)),
+    minLb: minLb > 0 && minLb <= 5 ? minLb : null,
+    watchlist: (sp.get('watchlist') || '').trim().toLowerCase(),
+    searchAllDates: !sp.get('day') && !win,
+  }
 }
 
 function isSearchingAllDates(f: Filters) {
@@ -822,10 +834,24 @@ function ShowTime({ screening: s }: { screening: Screening }) {
     </>
   )
   const className = cx('ic-time-link', s.soldOut && 'is-soldout', !s.bookingUrl && 'is-unavailable')
-  // Sold-out shows keep their link: cinemas often release returns
-  return s.bookingUrl
-    ? <a href={s.bookingUrl} target="_blank" rel="noopener noreferrer" className={className}>{body}</a>
-    : <span className={className}>{body}</span>
+  return (
+    <span className="ic-show">
+      {/* Sold-out shows keep their link: cinemas often release returns */}
+      {s.bookingUrl
+        ? <a href={s.bookingUrl} target="_blank" rel="noopener noreferrer" className={className}>{body}</a>
+        : <span className={className}>{body}</span>}
+      <a
+        href={`/api/calendar?id=${encodeURIComponent(s.id)}`}
+        className="ic-show__cal"
+        title="Add to calendar"
+        aria-label={`Add the ${formatTime(s.screeningStart)} screening to your calendar`}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M21 12V5H3v16h9M3 10h18M8 2v4M16 2v4M18 15v6M15 18h6" />
+        </svg>
+      </a>
+    </span>
+  )
 }
 
 // Times listed on a collapsed row before "+N"
@@ -1037,7 +1063,7 @@ function DaySection({ dayKey: dk, groups, openKey, onToggle }: {
   const monthStr = dObj.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
 
   return (
-    <section className="ic-day">
+    <section className="ic-day" data-day={dk}>
       <header className="ic-day__head">
         <div className="ic-day__marker">
           <span className="ic-day__date">{String(d).padStart(2, '0')} {monthStr}</span>
@@ -1059,9 +1085,95 @@ function DaySection({ dayKey: dk, groups, openKey, onToggle }: {
   )
 }
 
+function DayStrip({ days }: { days: string[] }) {
+  const [active, setActive] = useState(days[0])
+  const navRef = useRef<HTMLElement>(null)
+  // Set by a tap and kept until the reader scrolls by hand: the last days are
+  // often too short to reach the top of the page.
+  const pickedRef = useRef<string | null>(null)
+
+  const sectionOf = (d: string) => document.querySelector<HTMLElement>(`.ic-day[data-day="${d}"]`)
+
+  const update = useCallback(() => {
+    const nav = navRef.current
+    if (!nav) return
+    if (pickedRef.current && days.includes(pickedRef.current)) { setActive(pickedRef.current); return }
+    const line = nav.getBoundingClientRect().bottom + 8
+    let current = days[0]
+    for (const d of days) {
+      const el = sectionOf(d)
+      if (!el || el.getBoundingClientRect().top > line) break
+      current = d
+    }
+    setActive(current)
+  }, [days])
+
+  useEffect(() => {
+    let frame = 0
+    const onScroll = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(update)
+    }
+    const release = () => { pickedRef.current = null }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    window.addEventListener('wheel', release, { passive: true })
+    window.addEventListener('pointerdown', release)
+    window.addEventListener('touchmove', release, { passive: true })
+    window.addEventListener('keydown', release)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      window.removeEventListener('wheel', release)
+      window.removeEventListener('pointerdown', release)
+      window.removeEventListener('touchmove', release)
+      window.removeEventListener('keydown', release)
+    }
+  }, [update])
+
+  // Keep the current day visible within the strip
+  useEffect(() => {
+    const nav = navRef.current
+    const btn = nav?.querySelector<HTMLElement>('[aria-current]')
+    if (nav && btn) nav.scrollTo({ left: btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2 })
+  }, [active, days])
+
+  function jump(d: string) {
+    pickedRef.current = d
+    setActive(d)
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    sectionOf(d)?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+  }
+
+  return (
+    <nav ref={navRef} className="ic-daystrip" aria-label="Jump to a day">
+      {days.map((d, i) => {
+        const [weekday, day, month] = formatDayShort(d).replace(',', '').split(' ')
+        const showMonth = i > 0 && d.slice(0, 7) !== days[i - 1].slice(0, 7)
+        return (
+          <button
+            key={d}
+            type="button"
+            className={cx('ic-daystrip__day', d === active && 'is-active')}
+            aria-current={d === active ? 'true' : undefined}
+            aria-label={formatDayShort(d)}
+            onClick={() => jump(d)}
+          >
+            <span className="ic-daystrip__weekday">{d === todayKey() ? 'Today' : weekday}</span>
+            <span className="ic-daystrip__num">{day}{showMonth && ` ${month}`}</span>
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
 function FilmList({ items }: { items: Screening[] }) {
   const [openKey, setOpenKey] = useState<string | null>(null)
   const days = useMemo(() => groupByDay(items), [items])
+  const dayKeys = useMemo(() => days.map(([dk]) => dk), [days])
 
   if (items.length === 0) {
     return (
@@ -1073,7 +1185,8 @@ function FilmList({ items }: { items: Screening[] }) {
   }
 
   return (
-    <div className="ic-list">
+    <div className={cx('ic-list', dayKeys.length > 1 && 'has-daystrip')}>
+      {dayKeys.length > 1 && <DayStrip days={dayKeys} />}
       {days.map(([dk, groups]) => (
         <DaySection
           key={dk}
@@ -1088,22 +1201,27 @@ function FilmList({ items }: { items: Screening[] }) {
 }
 
 /* ----- Root App ----- */
-export default function RedesignApp({ items }: { items: Screening[] }) {
+// `query` is the page's query string, so a shared link renders filtered on the server
+export default function RedesignApp({ items, query = '' }: { items: Screening[]; query?: string }) {
+  const linked = useMemo(() => filtersFromQuery(new URLSearchParams(query)), [query])
   const genres = useMemo(() => {
     const s = new Set<string>()
     items.forEach(i => (i.genres || []).forEach(g => s.add(g)))
     return Array.from(s).sort()
   }, [items])
 
-  const [f, setF] = useState<Filters>(DEFAULT_FILTERS)
-  // Don't save until saved filters are loaded, or the defaults overwrite them
-  const [loaded, setLoaded] = useState(false)
+  const [f, setF] = useState<Filters>(linked ?? DEFAULT_FILTERS)
+  // Filters as loaded. Nothing is saved until they change, so the defaults
+  // can't overwrite saved filters, and nor can opening someone's link.
+  const [loaded, setLoaded] = useState<Filters | null>(linked)
 
   useEffect(() => {
+    if (linked) return
+    let next: Filters = { ...DEFAULT_FILTERS }
     try {
       const saved = JSON.parse(localStorage.getItem('ic-filters-v1') || '{}')
-      setF(prev => ({
-        ...prev,
+      next = {
+        ...next,
         q: saved.q || '',
         window: saved.window || 'week',
         // A saved day that has since passed would leave the page empty
@@ -1113,14 +1231,28 @@ export default function RedesignApp({ items }: { items: Screening[] }) {
         decades: saved.decades || [],
         minLb: saved.minLb ?? null,
         watchlist: saved.watchlist || '',
-      }))
+      }
     } catch {}
-    setLoaded(true)
-  }, [])
+    setF(next)
+    setLoaded(next)
+  }, [linked])
 
   useEffect(() => {
     if (!loaded) return
-    try { localStorage.setItem('ic-filters-v1', JSON.stringify(f)) } catch {}
+    if (f !== loaded) {
+      try { localStorage.setItem('ic-filters-v1', JSON.stringify(f)) } catch {}
+    }
+    // Delayed because Safari rejects rapid history updates while typing
+    const t = setTimeout(() => {
+      const url = new URL(window.location.href)
+      for (const k of FILTER_PARAMS) url.searchParams.delete(k)
+      for (const [k, v] of Object.entries(filtersToQuery(f))) url.searchParams.set(k, v)
+      url.search = url.searchParams.toString().replace(/%2C/g, ',')
+      if (url.href !== window.location.href) {
+        try { window.history.replaceState(window.history.state, '', url) } catch {}
+      }
+    }, 300)
+    return () => clearTimeout(t)
   }, [f, loaded])
 
   const [watchlistIds, setWatchlistIds] = useState<Set<number> | null>(null)
