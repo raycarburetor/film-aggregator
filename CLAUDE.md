@@ -47,8 +47,13 @@ Scraper previews: `node scripts/preview-*.mjs` or the dev-only HTTP routes `GET 
 - `decades` prefers `websiteYear`, falls back to `releaseDate` year
 - `minLb` compares 1dp half-up rounded value; unrated = 0
 - Non-film events (panels/workshops/quiz/live) are filtered heuristically in both aggregation and API
-- The page keeps its filters in the query string (`q`, `day`, `window`, `cinemas`, `genre`, `decades`, `minLb`, `watchlist`; see `filtersToQuery` in `RedesignApp.tsx`). A URL with any of them wins over the filters saved in localStorage, and opening one doesn't overwrite those until the visitor changes something
-- `q` matches film title **or** director, ignoring case, accents and punctuation (`foldText` in `lib/filters.ts`). In the UI a new search covers every upcoming date until a tab or date is picked
+- The page keeps its filters in the query string (`find`, `day`, `window`, `cinemas`, `genre`, `decades`, `minLb`, `watchlist`, `view`; see `filtersToQuery` in `lib/guide.ts`; `q` is the old name for `find` and still read). A URL with any of them wins over the filters saved in localStorage, and opening one doesn't overwrite those until the visitor changes something
+- The page shows one day at a time, except that a search or a watchlist lists every upcoming date until a day is picked (`showsEveryDate`). `window` is only read so that old `week` and `month` links still count as links; they open on today. The API still has its own `week`/`month` windows
+- Google Analytics must not receive those filters (they include a Letterboxd username). `app/layout.tsx` reports the address without them, and the page updates the address through `History.prototype.replaceState`, which the tag doesn't hook. Don't name a parameter `q`, `s`, `search`, `query` or `keyword`: the tag records those as site searches
+- `view=film` lists the day's films A to Z; the default lists them by time of day
+- The API's `q`, and the page's `find`, match film title **or** director, ignoring case, accents and punctuation (`foldText` in `lib/filters.ts`).
+
+**The page.** `components/guide/` with `app/guide.css` (everything scoped under `.tl`). The wordmark is the twelve cinemas: each has one letter of INDIE CINEMAS in its own typeface (`letters.tsx`, with measurements that make every letter the same height). From 1280px wide each letter heads that cinema's column. The columns are equal, so the letters are drawn to one width; choose typefaces close to it, as stretching shows. The letters appear only in the wordmark and the phone filters. A letter goes pale when nothing is listed under it. The columns have dividing lines by film and by date, but not by time, where the titles already make the columns. Below 1280px the day is a plain list in time order. Adding or removing a cinema therefore means rethinking the wordmark.
 
 ## CI/CD
 

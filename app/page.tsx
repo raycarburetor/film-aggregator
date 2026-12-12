@@ -1,4 +1,4 @@
-import RedesignApp from '@/components/redesign/RedesignApp'
+import GuideApp from '@/components/guide/GuideApp'
 import { applyFilters, loadAllListings, loadAllListingsCached } from '@/lib/listings'
 import type { Screening } from '@/types'
 
@@ -18,5 +18,5 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const query = new URLSearchParams(
     Object.entries(searchParams).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : []))
   ).toString()
-  return <RedesignApp items={upcoming} query={query} />
+  return <GuideApp items={upcoming} query={query} />
 }
