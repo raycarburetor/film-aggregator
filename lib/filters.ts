@@ -62,6 +62,22 @@ export function filterByTimeWindow(items: Screening[], window: 'today'|'week'|'m
     return t >= start && t < end
   })
 }
+
+// Fold text for search: case, accents and punctuation are ignored, so
+// "kieslowski" finds "Kieślowski" and "wong kar wai" finds "Wong Kar-wai".
+// Letters that don't decompose into base + accent are mapped by hand.
+const FOLD_LETTERS: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', þ: 'th', ı: 'i', æ: 'ae', œ: 'oe', ß: 'ss' }
+export function foldText(s: string): string {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/[łøđðþıæœß]/g, c => FOLD_LETTERS[c])
+    .replace(/['’‘`]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
 export function parseNum(s: string | null) {
   if (!s) return undefined
   const n = Number(s)

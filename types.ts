@@ -19,4 +19,8 @@ export type Screening = {
   rottenTomatoesPct?: number | null
   // Letterboxd average rating (0–5). Preferred over Rotten Tomatoes in UI.
   letterboxdRating?: number | null
+  // Formats/extras for this screening, e.g. 35mm, Q&A (see scripts/formats.mjs)
+  formats?: string[]
+  // Only set for cinemas whose listing shows availability
+  soldOut?: boolean
 }

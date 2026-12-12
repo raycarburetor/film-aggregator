@@ -1,6 +1,7 @@
 'use client'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { CinemaKey, Screening } from '@/types'
+import { foldText } from '@/lib/filters'
 
 const CINEMAS: { key: CinemaKey; label: string }[] = [
   { key: 'bfi', label: 'BFI Southbank' },
@@ -17,6 +18,10 @@ const CINEMAS: { key: CinemaKey; label: string }[] = [
   { key: 'regentstreet', label: 'Regent Street Cinema' },
 ]
 const CINEMA_LABEL: Record<string, string> = Object.fromEntries(CINEMAS.map(c => [c.key, c.label]))
+// "The Castle Cinema" → "Castle", for rows that name two cinemas
+const CINEMA_SHORT: Record<string, string> = Object.fromEntries(
+  CINEMAS.map(c => [c.key, c.label.replace(/^The\s+/, '').replace(/\s+Cinema$/, '')])
+)
 
 const TZ = 'Europe/London'
 const fmtTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ })
@@ -71,6 +76,12 @@ function detectFormats(title: string): string[] {
   return out
 }
 
+// Formats stored at scrape time, plus any still readable in the title (covers
+// rows saved before `formats` existed).
+function formatsOf(i: Screening): string[] {
+  return Array.from(new Set([...(i.formats || []), ...detectFormats(i.filmTitle)]))
+}
+
 function yearFromItem(i: Screening): number | null {
   if (i.releaseDate) {
     const y = Number(i.releaseDate.slice(0, 4))
@@ -89,6 +100,9 @@ type Filters = {
   decades: string[]
   minLb: number | null
   watchlist: string
+  // While a search is active, look beyond the selected dates until the user
+  // picks a tab or date again.
+  searchAllDates: boolean
 }
 
 const DEFAULT_FILTERS: Filters = {
@@ -100,18 +114,24 @@ const DEFAULT_FILTERS: Filters = {
   decades: [],
   minLb: null,
   watchlist: '',
+  searchAllDates: true,
+}
+
+function isSearchingAllDates(f: Filters) {
+  return f.searchAllDates && foldText(f.q) !== ''
 }
 
 function applyFilters(items: Screening[], f: Filters): Screening[] {
   const today = todayKey()
   let lo: string = today
   let hi: string | null = null
-  if (f.customDay) { lo = f.customDay; hi = f.customDay }
+  if (isSearchingAllDates(f)) { /* no upper bound */ }
+  else if (f.customDay) { lo = f.customDay; hi = f.customDay }
   else if (f.window === 'today') { hi = today }
   else if (f.window === 'week') { hi = addDaysKey(6) }
   else if (f.window === 'month') { hi = addDaysKey(30) }
 
-  const q = (f.q || '').trim().toLowerCase()
+  const q = foldText(f.q)
   const cinemaSet = new Set(f.cinemas)
   const decadeSet = new Set(f.decades.map(d => Number(d.replace(/\D/g, ''))))
 
@@ -132,8 +152,7 @@ function applyFilters(items: Screening[], f: Filters): Screening[] {
       if (!decadeSet.has(dec)) return false
     }
     if (q) {
-      const hay = `${i.filmTitle} ${i.director || ''}`.toLowerCase()
-      if (!hay.includes(q)) return false
+      if (!foldText(i.filmTitle).includes(q) && !foldText(i.director || '').includes(q)) return false
     }
     return true
   })
@@ -721,8 +740,9 @@ function MiniCalendar({ selected, onPick, onClear, onClose }: { selected: string
   )
 }
 
-function TimeTabs({ value, onChange, customDay, onPickDay, onClearDay }: {
+function TimeTabs({ value, onChange, customDay, onPickDay, onClearDay, allDates }: {
   value: 'today' | 'week' | 'month'
+  allDates: boolean
   onChange: (w: 'today' | 'week' | 'month') => void
   customDay: string | null
   onPickDay: (d: string) => void
@@ -743,15 +763,15 @@ function TimeTabs({ value, onChange, customDay, onPickDay, onClearDay }: {
         <button
           key={t.key}
           onClick={() => onChange(t.key)}
-          aria-selected={!customDay && value === t.key}
-          className={cx('ic-tab', (!customDay && value === t.key) && 'is-active')}
+          aria-selected={!allDates && !customDay && value === t.key}
+          className={cx('ic-tab', (!allDates && !customDay && value === t.key) && 'is-active')}
         >{t.label}</button>
       ))}
       <div ref={calRef} className="ic-tabs__date">
         <button
           onClick={() => setShowCal(v => !v)}
-          aria-selected={!!customDay}
-          className={cx('ic-tab', (!!customDay || showCal) && 'is-active')}
+          aria-selected={!allDates && !!customDay}
+          className={cx('ic-tab', ((!allDates && !!customDay) || showCal) && 'is-active')}
           aria-label="Pick a date"
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
@@ -793,11 +813,42 @@ function FormatBadge({ label }: { label: string }) {
   return <span className={cx('ic-badge', `ic-badge--${label.toLowerCase().replace(/[^a-z0-9]/g, '')}`)}>{label}</span>
 }
 
+function ShowTime({ screening: s }: { screening: Screening }) {
+  const notes = s.soldOut ? [...formatsOf(s), 'Sold out'] : formatsOf(s)
+  const body = (
+    <>
+      <span className="ic-time-link__time">{formatTime(s.screeningStart)}</span>
+      {notes.length > 0 && <span className="ic-time-link__note">{notes.join(' · ')}</span>}
+    </>
+  )
+  const className = cx('ic-time-link', s.soldOut && 'is-soldout', !s.bookingUrl && 'is-unavailable')
+  // Sold-out shows keep their link: cinemas often release returns
+  return s.bookingUrl
+    ? <a href={s.bookingUrl} target="_blank" rel="noopener noreferrer" className={className}>{body}</a>
+    : <span className={className}>{body}</span>
+}
+
+// Times listed on a collapsed row before "+N"
+const MAX_ROW_TIMES = 3
+
 function FilmRow({ group, isOpen, onToggle }: { group: Group; isOpen: boolean; onToggle: () => void }) {
   const earliestTs = group.items.reduce((m, x) => Math.min(m, Date.parse(x.screeningStart)), Infinity)
   const firstTime = formatTime(new Date(earliestTs).toISOString())
   const cinemaKeys = Array.from(new Set(group.items.map(i => i.cinema)))
   const totalScreenings = group.items.length
+  const allSoldOut = group.items.every(i => i.soldOut)
+  // At one cinema, list the times themselves; otherwise the earliest.
+  const times = Array.from(new Set(
+    group.items.slice().sort((a, b) => a.screeningStart.localeCompare(b.screeningStart)).map(i => formatTime(i.screeningStart))
+  ))
+  const timeSummary = cinemaKeys.length > 1
+    ? `from ${firstTime}`
+    : times.length > MAX_ROW_TIMES
+      ? `${times.slice(0, MAX_ROW_TIMES).join(' · ')} +${times.length - MAX_ROW_TIMES}`
+      : times.join(' · ')
+  const placeSummary = cinemaKeys.length > 2
+    ? `${totalScreenings} screenings · ${cinemaKeys.length} cinemas`
+    : cinemaKeys.map(k => (cinemaKeys.length === 1 ? CINEMA_LABEL[k] : CINEMA_SHORT[k]) ?? k).join(' · ')
 
   const byCinema = new Map<string, Screening[]>()
   for (const s of group.items) {
@@ -867,12 +918,9 @@ function FilmRow({ group, isOpen, onToggle }: { group: Group; isOpen: boolean; o
             <Stars rating={group.letterboxd ?? null} />
           )}
           <div className="ic-film__screenings">
-            <span className="ic-film__firsttime">from {firstTime}</span>
-            <span className="ic-film__count">
-              {totalScreenings} {totalScreenings === 1 ? 'screening' : 'screenings'}
-              {' · '}
-              {cinemaKeys.length} {cinemaKeys.length === 1 ? 'cinema' : 'cinemas'}
-            </span>
+            <span className={cx('ic-film__firsttime', allSoldOut && 'is-soldout')}>{timeSummary}</span>
+            <span className="ic-film__count">{placeSummary}</span>
+            {allSoldOut && <span className="ic-film__soldout">Sold out</span>}
           </div>
           <span className="ic-film__chev" aria-hidden="true">
             <svg width="10" height="6" viewBox="0 0 10 6" fill="none">
@@ -902,13 +950,7 @@ function FilmRow({ group, isOpen, onToggle }: { group: Group; isOpen: boolean; o
                     <span className="ic-showlist__cinema">{CINEMA_LABEL[cinemaKey] ?? cinemaKey}</span>
                     <span className="ic-showlist__times">
                       {arr.map(s => (
-                        s.bookingUrl ? (
-                          <a key={s.id} href={s.bookingUrl} target="_blank" rel="noopener noreferrer" className="ic-time-link">
-                            {formatTime(s.screeningStart)}
-                          </a>
-                        ) : (
-                          <span key={s.id} className="ic-time-link is-unavailable">{formatTime(s.screeningStart)}</span>
-                        )
+                        <ShowTime key={s.id} screening={s} />
                       ))}
                     </span>
                   </li>
@@ -947,7 +989,7 @@ function groupByDay(items: Screening[]): [string, Group[]][] {
         synopsis: i.synopsis,
         genres: i.genres || [],
         letterboxd: i.letterboxdRating ?? null,
-        formats: detectFormats(i.filmTitle),
+        formats: formatsOf(i),
         posterPath: i.posterPath,
         items: [],
       }
@@ -959,7 +1001,7 @@ function groupByDay(items: Screening[]): [string, Group[]][] {
       if (g.genres.length === 0 && i.genres && i.genres.length) g.genres = i.genres
       if (g.letterboxd == null && i.letterboxdRating != null) g.letterboxd = i.letterboxdRating
       if (!g.posterPath && i.posterPath) g.posterPath = i.posterPath
-      for (const f of detectFormats(i.filmTitle)) if (!g.formats.includes(f)) g.formats.push(f)
+      for (const f of formatsOf(i)) if (!g.formats.includes(f)) g.formats.push(f)
       const nt = displayTitle(i.filmTitle)
       if (nt.length < g.title.length) g.title = nt
     }
@@ -1054,6 +1096,8 @@ export default function RedesignApp({ items }: { items: Screening[] }) {
   }, [items])
 
   const [f, setF] = useState<Filters>(DEFAULT_FILTERS)
+  // Don't save until saved filters are loaded, or the defaults overwrite them
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     try {
@@ -1062,7 +1106,8 @@ export default function RedesignApp({ items }: { items: Screening[] }) {
         ...prev,
         q: saved.q || '',
         window: saved.window || 'week',
-        customDay: saved.customDay || null,
+        // A saved day that has since passed would leave the page empty
+        customDay: saved.customDay && saved.customDay >= todayKey() ? saved.customDay : null,
         cinemas: saved.cinemas || [],
         genre: saved.genre || '',
         decades: saved.decades || [],
@@ -1070,11 +1115,13 @@ export default function RedesignApp({ items }: { items: Screening[] }) {
         watchlist: saved.watchlist || '',
       }))
     } catch {}
+    setLoaded(true)
   }, [])
 
   useEffect(() => {
+    if (!loaded) return
     try { localStorage.setItem('ic-filters-v1', JSON.stringify(f)) } catch {}
-  }, [f])
+  }, [f, loaded])
 
   const [watchlistIds, setWatchlistIds] = useState<Set<number> | null>(null)
   const [watchlistLoading, setWatchlistLoading] = useState(false)
@@ -1138,6 +1185,8 @@ export default function RedesignApp({ items }: { items: Screening[] }) {
     return m
   }, [items, f])
 
+  const searchingAll = isSearchingAllDates(f)
+
   const hasAnyFilter = !!(f.q || f.cinemas.length || f.genre || f.decades.length || f.minLb != null || f.watchlist)
 
   const mobileActiveCount =
@@ -1179,13 +1228,19 @@ export default function RedesignApp({ items }: { items: Screening[] }) {
         <div className="ic-controlbar__inner">
           <TimeTabs
             value={f.window}
-            onChange={(w) => setF(prev => ({ ...prev, window: w, customDay: null }))}
+            allDates={searchingAll}
+            onChange={(w) => setF(prev => ({ ...prev, window: w, customDay: null, searchAllDates: false }))}
             customDay={f.customDay}
-            onPickDay={(d) => setF(prev => ({ ...prev, customDay: d }))}
+            onPickDay={(d) => setF(prev => ({ ...prev, customDay: d, searchAllDates: false }))}
             onClearDay={() => setF(prev => ({ ...prev, customDay: null }))}
           />
           <div className="ic-controlbar__spacer" />
-          <SearchBox value={f.q} onChange={(q) => setF(prev => ({ ...prev, q }))} />
+          <SearchBox value={f.q} onChange={(q) => setF(prev => ({
+            ...prev,
+            q,
+            // A new search starts across all dates
+            searchAllDates: prev.q.trim() ? prev.searchAllDates : true,
+          }))} />
         </div>
       </section>
 
@@ -1238,6 +1293,9 @@ export default function RedesignApp({ items }: { items: Screening[] }) {
       />
 
       <main className="ic-main">
+        {searchingAll && filtered.length > 0 && (
+          <p className="ic-searchnote" role="status">Showing every upcoming date for “{f.q.trim()}”</p>
+        )}
         <FilmList items={filtered} />
       </main>
 
