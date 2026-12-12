@@ -21,7 +21,7 @@
   --ic-max: 1280px;
   --ic-gutter: clamp(20px, 3vw, 48px);
   --ic-header-h: 82px;
-  --ic-daystrip-h: 66px;
+  --ic-dates-h: 66px;
 }
 
 body:has(.ic-app) {
@@ -70,7 +70,10 @@ body:has(.ic-app) {
   color: var(--ic-fg);
   line-height: 1;
 }
+/* Header h1 */
 .ic-wordmark__title {
+  margin: 0;
+  line-height: 1;
   font-family: var(--ic-f-serif);
   font-weight: 400;
   font-size: 34px;
@@ -93,48 +96,15 @@ body:has(.ic-app) {
   line-height: 0;
 }
 
-/* ---- Control bar (time tabs + search) ---- */
-.ic-controlbar { background: var(--ic-bg); }
-.ic-controlbar__inner {
-  padding: 20px var(--ic-gutter);
+/* ---- Toolbar (filters + search) ---- */
+.ic-toolbar__inner {
+  padding: 20px var(--ic-gutter) 12px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  position: relative;
 }
-.ic-controlbar__inner::after {
-  content: '';
-  position: absolute;
-  left: 28px;
-  right: 28px;
-  bottom: 0;
-  height: 1px;
-  background: var(--ic-hair);
-}
-.ic-controlbar__spacer { flex: 1; }
-
-/* Tabs */
-.ic-tabs { display: flex; align-items: stretch; gap: 6px; }
-.ic-app .ic-tab {
-  padding: 8px 14px;
-  font-size: 13px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ic-muted);
-  border-width: 1px !important;
-  border-style: solid !important;
-  border-color: var(--ic-hair);
-  transition: color 120ms, background 120ms, border-color 120ms;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  position: relative;
-  background: var(--ic-bg);
-}
-.ic-tab:hover { color: var(--ic-fg); border-color: var(--ic-fg); z-index: 1; }
-.ic-tab.is-active { background: var(--ic-accent); color: var(--ic-fg); border-color: var(--ic-accent); }
-.ic-tab__date { font-family: var(--ic-f-mono); font-size: 12px; text-transform: none; letter-spacing: 0; }
-.ic-tabs__date { position: relative; display: inline-flex; }
+.ic-toolbar__filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* Search */
 .ic-search {
@@ -164,35 +134,6 @@ body:has(.ic-app) {
 .ic-search input::-webkit-search-cancel-button { display: none; } /* we draw our own clear button */
 .ic-search__clear { color: var(--ic-muted); font-size: 16px; line-height: 1; padding: 0 4px; }
 .ic-search__clear:hover { color: var(--ic-fg); }
-
-/* ---- Filter bar ---- */
-.ic-filterbar { background: var(--ic-bg); }
-.ic-filterbar__inner {
-  padding: 18px var(--ic-gutter);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  position: relative;
-}
-.ic-filterbar__inner::after {
-  content: '';
-  position: absolute;
-  left: 28px;
-  right: 28px;
-  bottom: 0;
-  height: 1px;
-  background: var(--ic-hair);
-}
-.ic-filterbar__label {
-  font-family: var(--ic-f-mono);
-  font-size: 12px;
-  color: var(--ic-muted);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.ic-filterbar__chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.ic-filterbar__end { margin-left: auto; }
-.ic-filterbar__clear { color: var(--ic-accent-bright); }
 
 /* Chip */
 .ic-app .ic-chip {
@@ -397,45 +338,107 @@ body:has(.ic-app) {
 /* ---- Main list ---- */
 .ic-main {
   flex: 1;
-  padding: 32px var(--ic-gutter) 80px;
+  padding: 0 var(--ic-gutter) 80px;
   width: 100%;
 }
 .ic-list { display: flex; flex-direction: column; gap: 0; }
 
-/* Day strip: sticky row of days that jumps down the list */
-.ic-daystrip {
+/* Date bar: ranges, then single days, with the calendar pinned at the end */
+.ic-dates {
   position: sticky;
   top: var(--ic-header-h);
   z-index: 5;
   display: flex;
-  gap: 4px;
-  height: var(--ic-daystrip-h);
+  height: var(--ic-dates-h);
   margin: 0 calc(var(--ic-gutter) * -1);
-  padding: 6px var(--ic-gutter);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+  padding-right: var(--ic-gutter);
   background: var(--ic-bg);
   border-bottom: 1px solid var(--ic-hair);
 }
-.ic-daystrip::-webkit-scrollbar { display: none; }
-.ic-app .ic-daystrip__day {
+.ic-dates.is-open { z-index: 60; } /* on phones the calendar covers the page */
+.ic-dates__scroll {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px 6px var(--ic-gutter);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.ic-dates__scroll::-webkit-scrollbar { display: none; }
+.ic-dates__rule { flex: 0 0 1px; margin: 8px 6px; background: var(--ic-hair); }
+.ic-app .ic-date {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-width: 52px;
+  min-width: 50px;
   padding: 0 8px;
-  color: var(--ic-muted);
+  color: var(--ic-fg-2);
   white-space: nowrap;
   transition: color 120ms, background 120ms;
 }
-.ic-app .ic-daystrip__day:hover { color: var(--ic-fg); }
-.ic-app .ic-daystrip__day.is-active { background: var(--ic-accent); color: var(--ic-fg); }
-.ic-daystrip__weekday { font-size: 11px; line-height: 1.3; letter-spacing: 0.06em; text-transform: uppercase; }
-.ic-daystrip__num { font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.ic-app .ic-date:hover { background: var(--ic-bg-3); color: var(--ic-fg); }
+.ic-app .ic-date.is-empty { color: var(--ic-muted-2); }
+.ic-app .ic-date.is-active { background: var(--ic-accent); color: var(--ic-fg); }
+.ic-date.is-reading::after {
+  content: '';
+  position: absolute;
+  left: 8px; right: 8px; bottom: 0;
+  height: 2px;
+  background: var(--ic-accent-bright);
+}
+.ic-date__top { font-size: 11px; line-height: 1.3; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.ic-date__main { font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.ic-dates__cal { position: relative; display: flex; border-left: 1px solid var(--ic-hair); }
+.ic-app .ic-dates__calbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  margin-right: -17px; /* optically align the icon with the page edge */
+  color: var(--ic-fg-2);
+}
+.ic-app .ic-dates__calbtn:hover { color: var(--ic-fg); }
+.ic-dates__cal .ic-popover { left: auto; right: 0; }
+
+/* Result count, view switch and active filters */
+.ic-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 16px 0;
+}
+.ic-results__count { margin: 0; font-size: 14px; color: var(--ic-muted); }
+.ic-viewswitch { display: inline-flex; border: 1px solid var(--ic-hair); }
+.ic-app .ic-viewswitch__btn { height: 32px; padding: 0 14px; font-size: 13px; color: var(--ic-muted); transition: color 120ms, background 120ms; }
+.ic-app .ic-viewswitch__btn:hover { color: var(--ic-fg); }
+.ic-app .ic-viewswitch__btn.is-active { background: var(--ic-fg); color: var(--ic-bg); font-weight: 400; }
+.ic-results__chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ic-app .ic-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  font-size: 14px;
+  background: var(--ic-bg-3);
+  border: 1px solid var(--ic-hair);
+  color: var(--ic-fg);
+}
+.ic-app .ic-active:hover { border-color: var(--ic-fg-2); }
+.ic-active span { font-size: 16px; line-height: 1; color: var(--ic-muted); }
+.ic-results__chips .ic-linkbtn { padding: 8px 4px; }
+
+/* Read by screen readers only */
+.ic-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Day section */
 .ic-day { padding: 0 0 16px; }
@@ -447,10 +450,6 @@ body:has(.ic-app) {
   margin-bottom: 16px;
   padding: 14px 0;
   border-bottom: 1px solid var(--ic-line);
-  position: sticky;
-  top: var(--ic-header-h);
-  background: var(--ic-bg);
-  z-index: 5;
 }
 .ic-day__marker { display: flex; align-items: baseline; gap: 14px; }
 .ic-day__date {
@@ -459,6 +458,7 @@ body:has(.ic-app) {
   font-weight: 400;
   letter-spacing: -0.01em;
   line-height: 1;
+  margin: 0;
   color: var(--ic-fg);
   font-variant-numeric: tabular-nums;
 }
@@ -480,10 +480,6 @@ body:has(.ic-app) {
 .ic-day__dot { color: var(--ic-muted-2); }
 .ic-day__list { display: flex; flex-direction: column; }
 
-/* With the strip pinned, it shows the date; the day headings scroll away */
-.has-daystrip .ic-day { scroll-margin-top: calc(var(--ic-header-h) + var(--ic-daystrip-h)); }
-.has-daystrip .ic-day__head { position: static; }
-
 /* Film row */
 .ic-film {
   border-bottom: 1px solid var(--ic-hair);
@@ -503,7 +499,14 @@ body:has(.ic-app) {
   text-align: left;
   align-items: center;
   background: transparent;
+  position: relative;
 }
+/* The title button covers the row; links sit above that cover */
+.ic-app .ic-film__toggle { text-align: left; letter-spacing: inherit; line-height: inherit; }
+.ic-film__toggle::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.ic-app .ic-film__toggle:focus-visible { outline: none; }
+.ic-film__toggle:focus-visible::after { outline: 1px solid var(--ic-fg-2); outline-offset: -1px; }
+.ic-film__head a { position: relative; z-index: 2; }
 
 .ic-film__poster {
   width: 90px;
@@ -586,19 +589,20 @@ body:has(.ic-app) {
   transition: color 120ms;
 }
 a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: underline; text-underline-offset: 3px; }
-.ic-film__genres { color: var(--ic-muted); font-size: 14px; letter-spacing: 0.02em; }
-.ic-film__genres::before {
+/* Separates whichever of director, running time and genres are known */
+.ic-film__meta > * + *::before {
   content: '';
   display: inline-block;
   width: 4px; height: 4px;
   background: var(--ic-muted-2);
-  margin-right: 12px;
+  margin-right: 14px;
   vertical-align: middle;
 }
-
+.ic-film__runtime { font-size: 14px; letter-spacing: 0.02em; white-space: nowrap; }
+.ic-film__genres { color: var(--ic-muted); font-size: 14px; letter-spacing: 0.02em; }
 .ic-film__right {
   display: grid;
-  grid-template-columns: auto 220px 12px;
+  grid-template-columns: auto 240px 12px;
   align-items: center;
   gap: 32px;
   text-align: right;
@@ -634,6 +638,7 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   color: var(--ic-muted);
   transition: transform 160ms, color 120ms;
   line-height: 0;
+  pointer-events: none;
 }
 .ic-film.is-open .ic-film__chev { transform: rotate(180deg); color: var(--ic-fg); }
 .ic-film:hover .ic-film__chev { color: var(--ic-fg); }
@@ -643,7 +648,6 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
 
 /* Rating (reusable) */
 .ic-rating { display: inline-flex; align-items: center; gap: 8px; }
-.ic-rating--empty { color: var(--ic-muted-2); font-family: var(--ic-f-mono); font-size: 13px; letter-spacing: 0.1em; }
 .ic-rating__stars { display: inline-flex; gap: 1px; }
 .ic-rating__star { position: relative; display: inline-block; line-height: 0; color: var(--ic-muted-2); }
 .ic-rating__fill { position: absolute; left: 0; top: 0; overflow: hidden; line-height: 0; }
@@ -687,13 +691,15 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   max-width: 55ch;
   text-wrap: pretty;
 }
+.ic-film__lb { display: inline-block; margin-top: 14px; font-size: 14px; color: var(--ic-fg-2); border-bottom: 1px solid var(--ic-muted-2); }
+.ic-film__lb:hover { color: var(--ic-accent-bright); border-color: currentColor; }
 .ic-film__genres-full { color: var(--ic-muted); font-size: 15px; }
 
 .ic-film__showtimes .ic-label { margin-bottom: 0; }
 .ic-showlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ic-showlist__row {
   display: grid;
-  grid-template-columns: 160px 1fr;
+  grid-template-columns: 170px 1fr;
   gap: 20px;
   align-items: baseline;
   padding: 10px 0;
@@ -701,7 +707,16 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
 }
 .ic-showlist__row:first-child { border-top: 0; }
 .ic-showlist__cinema { font-size: 15px; color: var(--ic-fg-2); letter-spacing: 0.01em; padding-top: 10px; }
+.ic-showlist__cinema svg { display: inline; margin-left: 6px; color: var(--ic-muted); vertical-align: -1px; }
+.ic-showlist__cinema:hover { color: var(--ic-fg); text-decoration: underline; text-underline-offset: 3px; }
 .ic-showlist__times { display: flex; flex-wrap: wrap; gap: 6px 10px; padding-bottom: 10px; }
+/* By film: one block per date, rows packed closer */
+.ic-showday { padding: 14px 0 8px; border-top: 1px solid var(--ic-hair); }
+.ic-label + .ic-showday { border-top: 0; }
+.ic-showday__date { margin: 0 0 2px; font-family: var(--ic-f-serif); font-size: 20px; font-weight: 400; color: var(--ic-fg); }
+.ic-showday .ic-showlist__row { padding: 3px 0; border-top: 0; }
+.ic-showday .ic-showlist__cinema { padding-top: 5px; }
+.ic-showday .ic-showlist__times { padding-bottom: 4px; }
 /* A showtime and its "add to calendar" button */
 .ic-show { display: inline-flex; align-items: stretch; }
 .ic-show__cal {
@@ -731,13 +746,24 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
 .ic-time-link.is-soldout { color: var(--ic-muted); }
 .ic-time-link.is-soldout .ic-time-link__time { text-decoration: line-through; }
 
-/* Note above results while a search ignores the selected dates */
-.ic-searchnote { margin: 20px 0 0; font-size: 14px; color: var(--ic-muted); }
-
 /* Empty state */
-.ic-empty { padding: 80px 20px; text-align: center; border: 1px solid var(--ic-hair); }
-.ic-empty__title { font-size: 18px; margin-bottom: 8px; color: var(--ic-fg); }
-.ic-empty__sub { font-size: 15px; color: var(--ic-muted); }
+.ic-empty { padding: 56px 20px; display: flex; flex-direction: column; align-items: center; gap: 20px; border: 1px solid var(--ic-hair); }
+.ic-empty__title { margin: 0; font-family: var(--ic-f-serif); font-size: 30px; font-weight: 400; color: var(--ic-fg); }
+.ic-empty__options { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 460px; }
+.ic-app .ic-empty__option {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--ic-hair);
+  text-align: left;
+  font-size: 15px;
+  color: var(--ic-fg);
+}
+.ic-app .ic-empty__option:hover { background: var(--ic-bg-3); }
+.ic-empty__count { font-size: 13px; color: var(--ic-muted); white-space: nowrap; }
 
 /* Footer */
 .ic-footer { border-top: 1px solid var(--ic-hair); background: var(--ic-bg); margin-top: auto; }
@@ -812,7 +838,6 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
 
 /* Focus */
 .ic-app :focus-visible { outline: 1px solid var(--ic-fg-2); outline-offset: 2px; }
-.ic-app .ic-film__head:focus-visible { outline: none; }
 
 /* ---- Mobile (≤768px) ----
    All rules below are scoped inside media queries so desktop is unaffected. */
@@ -827,8 +852,6 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
     left: var(--ic-gutter);
     right: var(--ic-gutter);
   }
-  .ic-controlbar__inner::after,
-  .ic-filterbar__inner::after { display: none; }
 
   /* Header */
   .ic-header__inner {
@@ -839,42 +862,13 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   .ic-wordmark__title { font-size: 26px; }
   .ic-nav { gap: 12px; }
 
-  /* Control bar: stack tabs and search, with a divider between them.
-     Zero inner padding — tabs and search each carry their own gutter padding,
-     so the hair line between them spans edge-to-edge matching the filter bar. */
-  .ic-controlbar__inner {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-    padding: 0;
-  }
-  .ic-controlbar__spacer { display: none; }
-  /* Chrome-free tabs: inactive cells are plain typographic labels,
-     only the active item carries a red fill. Calendar is the 4th cell. */
-  .ic-tabs {
-    flex-wrap: nowrap;
-    gap: 0;
-    margin: 16px var(--ic-gutter) 8px;
-    border: 0;
-  }
-  .ic-tabs > .ic-tab,
-  .ic-tabs__date { flex: 1 1 0; min-width: 0; }
-  .ic-tabs__date > .ic-tab { width: 100%; justify-content: center; }
-  .ic-app .ic-tabs .ic-tab {
-    border: 0 !important;
-    background: transparent;
-    justify-content: center;
-  }
-  .ic-app .ic-tabs .ic-tab.is-active {
-    background: var(--ic-accent);
-    color: var(--ic-fg);
-  }
-  .ic-tab__date { display: none; }
+  .ic-toolbar__inner { padding: 14px var(--ic-gutter) 10px; }
+  /* Filters move to the sheet behind the floating button */
+  .ic-toolbar__filters { display: none; }
   /* Search: thin box, subtle at rest; mid-grey on focus; accent when filled. */
   .ic-search {
     min-width: 0;
-    width: calc(100% - (var(--ic-gutter) * 2));
-    margin: 4px var(--ic-gutter) 10px;
+    width: 100%;
     border: 1px solid var(--ic-hair);
   }
   .ic-search:focus-within { border-color: var(--ic-muted); }
@@ -882,9 +876,6 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   /* Prevent iOS Safari auto-zoom on focus — inputs must be ≥16px */
   .ic-search input,
   .ic-input-group input { font-size: 16px; }
-
-  /* The filter bar is empty on mobile (chips + trigger both moved/hidden) */
-  .ic-filterbar { display: none; }
 
   /* Floating filter button — fixed bottom-right, stays visible on scroll.
      Inactive: black icon on white circle. Active: white icon on red circle. */
@@ -979,8 +970,6 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
     justify-content: center;
   }
   .ic-mobilesheet__close:hover { color: var(--ic-fg); }
-  .ic-mobilesheet__close--apply { color: var(--ic-fg); }
-  .ic-mobilesheet__close--apply:hover { color: var(--ic-fg); }
   .ic-mobilesheet__body {
     flex: 1;
     overflow-y: auto;
@@ -1003,6 +992,7 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
     border-top: 1px solid var(--ic-hair);
     flex-shrink: 0;
   }
+  .ic-mobilesheet__show { flex: 1; height: 48px; font-size: 14px; }
 
   /* Popovers become bottom sheets. !important overrides inline width on Popover. */
   .ic-popover {
@@ -1045,9 +1035,12 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   }
   .ic-cal { padding: 16px; }
 
-  /* A week fits across the screen; longer ranges scroll */
-  .ic-daystrip { gap: 2px; }
-  .ic-app .ic-daystrip__day { flex: 1 0 46px; min-width: 46px; padding: 0 2px; }
+  .ic-dates__scroll { gap: 2px; }
+  .ic-app .ic-dates__calbtn { width: 46px; margin-right: calc(var(--ic-gutter) * -1); }
+  .ic-app .ic-date { min-width: 46px; padding: 0 6px; }
+  .ic-results { padding: 12px 0; }
+  .ic-app .ic-viewswitch__btn { height: 38px; }
+  .ic-app .ic-active { height: 38px; }
 
   /* Day header: stack date + stats */
   .ic-day__head {
@@ -1104,6 +1097,7 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   .ic-rating__num { display: none; }
   .ic-film__right .ic-rating { padding-top: 2px; }
   .ic-film__ratinglink { pointer-events: none; }
+  .ic-film__norating { display: none; }
   .ic-film__screenings {
     flex-direction: column;
     align-items: flex-start;
@@ -1141,11 +1135,13 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   }
   .ic-showlist__cinema { font-size: 14px; padding-bottom: 4px; }
   .ic-showlist__times { gap: 8px 10px; }
+  .ic-showday .ic-showlist__row { padding: 4px 0; gap: 4px; }
+  .ic-showday .ic-showlist__cinema { padding-bottom: 0; }
   .ic-time-link { font-size: 14px; padding: 9px 9px; }
   .ic-show__cal { min-width: 40px; }
 
   /* Main padding */
-  .ic-main { padding: 8px var(--ic-gutter) 60px; }
+  .ic-main { padding: 0 var(--ic-gutter) 60px; }
 
   /* Footer: stack */
   .ic-footer__inner {
