@@ -1,3 +1,5 @@
+import { captureFormats } from './formats.mjs'
+
 // Use global fetch (Node 18+)
 const fetchFn = globalThis.fetch
 
@@ -69,6 +71,8 @@ function extractYearHint(title, existingReleaseDate, websiteYear) {
 }
 
 export async function enrichWithTMDb(items, region='GB') {
+  // Must run before any title is replaced by TMDb's
+  for (const it of items) captureFormats(it)
   const apiKey = process.env.TMDB_API_KEY
   if (!apiKey) { console.warn('No TMDB_API_KEY set; skipping TMDb enrichment'); return }
   for (const it of items) {
@@ -139,6 +143,28 @@ export async function enrichWithTMDb(items, region='GB') {
         .replace(/[^a-z0-9]+/g, ' ')
         .trim()
 
+      const namesMatch = (a, b) => {
+        const A = norm(a), B = norm(b)
+        if (!A || !B) return false
+        if (A === B || A.includes(B) || B.includes(A)) return true
+        // Alias handling: Charles Chaplin vs Charlie Chaplin
+        const [af, ...aRest] = A.split(' ')
+        const [bf, ...bRest] = B.split(' ')
+        const al = aRest[aRest.length - 1] || ''
+        const bl = bRest[bRest.length - 1] || ''
+        if (al === 'chaplin' && bl === 'chaplin') {
+          if ((af === 'charlie' && bf === 'charles') || (af === 'charles' && bf === 'charlie')) return true
+        }
+        // Transliteration variants: same surname, first name one letter apart
+        // (Andrey/Andrei Zvyagintsev). Title and year already narrowed the match.
+        if (al && al === bl && af.length >= 5 && af.length === bf.length) {
+          let diff = 0
+          for (let i = 0; i < af.length; i++) if (af[i] !== bf[i]) diff++
+          if (diff === 1) return true
+        }
+        return false
+      }
+
       // Try to match by director when we have one from the website
       async function findByDirector(candidates, directorName) {
         if (!directorName || !candidates?.length) return null
@@ -155,8 +181,7 @@ export async function enrichWithTMDb(items, region='GB') {
             const det = await detRes.json()
             const dirs = (det?.credits?.crew || []).filter(c => c?.job === 'Director')
             const hit = dirs.find(d => {
-              const have = norm(d?.name)
-              return have && (have === want || have.includes(want) || want.includes(have))
+              return namesMatch(d?.name, directorName)
             })
             if (hit) {
               // Prefer exact title match among director hits later
@@ -300,6 +325,9 @@ export async function enrichWithTMDb(items, region='GB') {
         if (byDY) m = byDY
       }
       if (!m) continue
+      // "X Trilogy" is one ticket for several films; matching it to the first
+      // film would rename the event. ("X Trilogy: Part One" is still matched.)
+      if (/\btrilogy$/i.test(qTitle) && !/\btrilogy\b/i.test(m.title || '')) continue
       const detRes = await fetchFn(`https://api.themoviedb.org/3/movie/${m.id}?api_key=${apiKey}&append_to_response=credits,external_ids`)
       if (!detRes.ok) continue
       const det = await detRes.json()
@@ -310,20 +338,6 @@ export async function enrichWithTMDb(items, region='GB') {
       // to avoid attaching the wrong TMDb ID.
       const tmdbDirs = (det?.credits?.crew || []).filter(c => c?.job === 'Director').map(c => c?.name).filter(Boolean)
       const siteDirector = typeof it.director === 'string' ? it.director : undefined
-      const namesMatch = (a, b) => {
-        const A = norm(a), B = norm(b)
-        if (!A || !B) return false
-        if (A === B || A.includes(B) || B.includes(A)) return true
-        // Alias handling: Charles Chaplin vs Charlie Chaplin
-        const [af, ...aRest] = A.split(' ')
-        const [bf, ...bRest] = B.split(' ')
-        const al = aRest[aRest.length - 1] || ''
-        const bl = bRest[bRest.length - 1] || ''
-        if (al === 'chaplin' && bl === 'chaplin') {
-          if ((af === 'charlie' && bf === 'charles') || (af === 'charles' && bf === 'charlie')) return true
-        }
-        return false
-      }
       if (siteDirector) {
         const hasMatch = tmdbDirs.some(d => namesMatch(d, siteDirector))
         if (!hasMatch) {

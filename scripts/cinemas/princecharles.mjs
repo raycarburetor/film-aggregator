@@ -134,10 +134,54 @@ export async function fetchPrinceCharles() {
           return undefined
         }
 
+        // Year and director sit in the listing block itself, e.g.
+        // .running-time "2003 | 97mins | USA" and .film-info "Directed by X".
+        function extractYearFromBlock(block) {
+          for (const el of block.querySelectorAll('.running-time span')) {
+            const m = (el.textContent || '').trim().match(/^(?:19|20)\d{2}$/)
+            if (m) return Number(m[0])
+          }
+          return undefined
+        }
+
+        function extractDirector(block) {
+          for (const el of block.querySelectorAll('.film-info span')) {
+            const m = (el.textContent || '').replace(/\s+/g, ' ').trim().match(/^Directed by\s+(.+)$/i)
+            if (m) return m[1].trim()
+          }
+          return undefined
+        }
+
+        // Per-showtime tags worth a badge; others (SUB, £1 MEM, ...) are ignored
+        const FORMAT_TAGS = {
+          '35mm': '35mm',
+          '70mm': '70mm',
+          '35mm-dcp': '35mm / DCP',
+          '4k': '4K',
+          'q-a': 'Q&A',
+          'intro': 'Intro',
+          'preview': 'Preview',
+          'live-score': 'Live score',
+          'sing-along': 'Sing-along',
+          'hoh': 'HOH',
+        }
+        function extractFormats(li) {
+          const out = []
+          for (const el of li.querySelectorAll('.movietag .tag')) {
+            for (const c of el.classList) {
+              const label = FORMAT_TAGS[c.toLowerCase()]
+              if (label && !out.includes(label)) out.push(label)
+            }
+          }
+          return out
+        }
+
         for (const b of blocks) {
           const title = (b.querySelector('.liveeventtitle')?.textContent || '').trim()
           if (!title) continue
           const filmUrl = extractFilmUrl(b)
+          const listedYear = extractYearFromBlock(b) ?? extractYearFromTitle(title)
+          const director = extractDirector(b)
 
           const lists = b.querySelectorAll('ul.performance-list-items')
           for (const ul of lists) {
@@ -151,10 +195,12 @@ export async function fetchPrinceCharles() {
               const timeText = (el.querySelector('.time')?.textContent || '').trim()
               const a = el.querySelector('a[href]')
               const href = a?.getAttribute('href') || ''
+              // Sold-out shows have no booking link, only a "Sold Out" label
+              const soldOut = !!el.querySelector('.soldfilm_book_button') || /\bsold\s*out\b/i.test(el.textContent || '')
               if (!currentDate || !timeText) continue
               const when = parseDate(currentDate, timeText)
               if (!when) continue
-              const bookingUrl = href ? (href.startsWith('http') ? href : new URL(href, base).toString()) : base
+              const bookingUrl = href ? (href.startsWith('http') ? href : new URL(href, base).toString()) : (filmUrl || base)
               // Use a stable, collision-free id. The prior 28-char slice caused
               // many duplicate keys in the UI (React) and rows disappeared.
               items.push({
@@ -164,7 +210,10 @@ export async function fetchPrinceCharles() {
                 screeningStart: when.toISOString(),
                 bookingUrl,
                 filmUrl,
-                websiteYear: (() => { const y = extractYearFromTitle(title); return (y && y >= 1895 && y <= when.getFullYear()) ? y : undefined })(),
+                websiteYear: (listedYear && listedYear >= 1895 && listedYear <= when.getFullYear()) ? listedYear : undefined,
+                director,
+                formats: extractFormats(el),
+                soldOut,
               })
             }
           }
@@ -212,109 +261,6 @@ export async function fetchPrinceCharles() {
       const t = new Date(s.screeningStart).getTime()
       return t >= now && t <= maxTs
     })
-  } catch {}
-
-  // Visit film detail pages to capture website-stated release years and director
-  try {
-    const maxDetails = Number(process.env.PCC_MAX_DETAIL_PAGES ?? Number.MAX_SAFE_INTEGER)
-    const detailMap = new Map()
-    const dirMap = new Map()
-    // Use film detail pages only (explicit request)
-    const filmUrls = screenings.map(s => s.filmUrl).filter(Boolean)
-    const uniqueUrls = Array.from(new Set(filmUrls)).slice(0, maxDetails)
-
-    const dpage = await ctx.newPage()
-
-    for (const url of uniqueUrls) {
-      try {
-        await dpage.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })
-        // Wait for film detail info list to appear
-        try {
-          await dpage.waitForSelector('ul.movie-info li:first-child', { timeout: 8000 })
-        } catch {}
-        const year = await dpage.evaluate(() => {
-          function valid(y) { const n = Number(y); const Y = new Date().getFullYear() + 1; return n >= 1895 && n <= Y }
-          function pickAnnoYearFromTitle(s) {
-            const str = String(s||'')
-            let m = str.match(/[\[(]\s*((?:19|20)\d{2})\s*[\])]\s*$/)
-            if (m) return Number(m[1])
-            m = str.match(/[-–—]\s*((?:19|20)\d{2})\s*$/)
-            if (m) return Number(m[1])
-            m = str.match(/[\[(]\s*((?:19|20)\d{2})\s*[\])]/)
-            if (m) return Number(m[1])
-          }
-          // STRICT: extract the first YYYY from the film detail UL
-          const ul = document.querySelector('ul.movie-info')
-          if (ul) {
-            const first = ul.querySelector('li:first-child')
-            const raw = (first?.textContent || '').trim()
-            const m = raw.match(/\b(19|20)\d{2}\b/)
-            if (m && valid(Number(m[0]))) return Number(m[0])
-          }
-          // Fallbacks only if UL missing
-          const titleEl = document.querySelector('h1, .film-title, .liveeventtitle, .poster_name, .poster-name, .title')
-          const titleText = titleEl?.textContent?.trim() || ''
-          const y1 = pickAnnoYearFromTitle(titleText)
-          if (valid(y1)) return y1
-          const labelSelectors = ['.meta', '.details', '.film-info', '.film_meta', 'dl', 'ul', 'section']
-          let best
-          for (const sel of labelSelectors) {
-            for (const el of Array.from(document.querySelectorAll(sel))) {
-              const tx = el.textContent || ''
-              if (/\b(year|release year|released)\b/i.test(tx)) {
-                const yrs = Array.from(tx.matchAll(/\b(19|20)\d{2}\b/g)).map(m => Number(m[0])).filter(valid)
-                if (yrs.length) best = Math.min(best ?? Infinity, Math.min(...yrs))
-              }
-            }
-          }
-          return best
-        })
-        if (year) detailMap.set(url, year)
-        // Director: prefer explicit "Directed by <Name>" text within the film info block.
-        const director = await dpage.evaluate(() => {
-          function pickFromFilmInfo() {
-            const roots = [
-              document.querySelector('.jacrofilm-list-content .film-info'),
-              document.querySelector('.film-info'),
-            ].filter(Boolean)
-            for (const root of roots) {
-              const candidates = Array.from(root.querySelectorAll('span, p, li, div'))
-              for (const el of candidates) {
-                const tx = (el.textContent || '').replace(/\s+/g, ' ').trim()
-                const m = tx.match(/^Directed by\s+(.+?)\s*$/i) || tx.match(/\bDirected by\s+([^.;|\n]+)(?:[.;|\n]|$)/i)
-                if (m && m[1]) return m[1].trim()
-              }
-            }
-            return undefined
-          }
-
-          // Only use the explicit film-info source for PCC. If absent, leave undefined.
-          const name = pickFromFilmInfo()
-          return name || undefined
-        })
-        if (director) dirMap.set(url, director)
-      } catch {}
-    }
-
-    // Apply discovered years back onto items when helpful
-    if (detailMap.size) {
-      for (const s of screenings) {
-        // Map strictly by filmUrl to avoid mismatches with booking pages
-        const key = s.filmUrl
-        const y = detailMap.get(key)
-        if (y) {
-          const sy = new Date(s.screeningStart).getFullYear()
-          const safe = (y >= 1895 && y <= sy) ? y : undefined
-          if (safe) s.websiteYear = safe
-        }
-      }
-    }
-    if (dirMap.size) {
-      for (const s of screenings) {
-        const d = dirMap.get(s.filmUrl)
-        if (d) s.director = d
-      }
-    }
   } catch {}
 
   await browser.close()

@@ -1,5 +1,5 @@
 import type { Screening, CinemaKey } from '@/types'
-import { filterByTimeWindow, parseNum, isClearlyNonFilm, londonDayKey, londonMinutesOfDay } from '@/lib/filters'
+import { foldText, filterByTimeWindow, parseNum, isClearlyNonFilm, londonDayKey, londonMinutesOfDay } from '@/lib/filters'
 import { getAllListings } from '@/lib/db'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
@@ -145,13 +145,8 @@ export function applyFilters(items: Screening[], params: FilterParams): Screenin
 
   // Text search (title or director)
   if (params.q) {
-    const q = params.q
-    out = out.filter(i => {
-      const byTitle = i.filmTitle.toLowerCase().includes(q)
-      const dir = (i as any).director
-      const byDirector = typeof dir === 'string' ? dir.toLowerCase().includes(q) : false
-      return byTitle || byDirector
-    })
+    const q = foldText(params.q)
+    if (q) out = out.filter(i => foldText(i.filmTitle).includes(q) || foldText(i.director || '').includes(q))
   }
 
   // Specific cinemas

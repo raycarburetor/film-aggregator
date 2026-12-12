@@ -160,6 +160,7 @@ body:has(.ic-app) {
   letter-spacing: 0.01em;
 }
 .ic-search input::placeholder { color: var(--ic-muted); }
+.ic-search input::-webkit-search-cancel-button { display: none; } /* we draw our own clear button */
 .ic-search__clear { color: var(--ic-muted); font-size: 16px; line-height: 1; padding: 0 4px; }
 .ic-search__clear:hover { color: var(--ic-fg); }
 
@@ -581,6 +582,14 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
+.ic-film__firsttime.is-soldout { color: var(--ic-muted); text-decoration: line-through; }
+.ic-film__soldout {
+  font-family: var(--ic-f-mono);
+  font-size: 12px;
+  color: var(--ic-accent-bright);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
 .ic-film__chev {
   color: var(--ic-muted);
   transition: transform 160ms, color 120ms;
@@ -664,6 +673,13 @@ a.ic-film__director:hover { color: var(--ic-accent-bright); text-decoration: und
 }
 .ic-time-link:hover { background: var(--ic-accent); border-color: var(--ic-accent); color: var(--ic-fg); }
 .ic-time-link.is-unavailable { color: var(--ic-muted); }
+.ic-time-link__note { margin-left: 8px; font-size: 12px; color: var(--ic-muted); }
+.ic-time-link:hover .ic-time-link__note { color: inherit; }
+.ic-time-link.is-soldout { color: var(--ic-muted); }
+.ic-time-link.is-soldout .ic-time-link__time { text-decoration: line-through; }
+
+/* Note above results while a search ignores the selected dates */
+.ic-searchnote { margin: 20px 0 0; font-size: 14px; color: var(--ic-muted); }
 
 /* Empty state */
 .ic-empty { padding: 80px 20px; text-align: center; border: 1px solid var(--ic-hair); }

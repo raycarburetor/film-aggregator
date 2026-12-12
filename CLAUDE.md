@@ -38,12 +38,14 @@ Scraper previews: `node scripts/preview-*.mjs` or the dev-only HTTP routes `GET 
 
 **Enrichment is a separate stage.** Scrapers emit minimal `Screening` objects; `scripts/enrich.mjs` fills TMDb fields (matched by normalized title + year/director), optional OMDb (Rotten Tomatoes), and optional Letterboxd rating (cached in `data/letterboxd-cache.json`). During `aggregate:all:db`, Letterboxd is disabled per-scrape (`LETTERBOXD_ENABLE=false`) and then applied to the DB in bulk via the HTTP enricher.
 
+**Formats and sold-out.** TMDb matching overwrites `filmTitle`, so `enrichWithTMDb` first copies "35mm", "Q&A" etc. out of the cinema's title into `formats` (`scripts/formats.mjs`); scrapers can also set `formats` per showtime. `soldOut` is only set where the listing page shows it (Prince Charles so far). `db-seed.mjs` adds both columns to an existing table with `add column if not exists`.
+
 **Filtering semantics** (see `lib/listings.ts`, `lib/filters.ts`):
 - Time windows exclude past items; `week` is default, `month` = rolling 30 days
 - `decades` prefers `websiteYear`, falls back to `releaseDate` year
 - `minLb` compares 1dp half-up rounded value; unrated = 0
 - Non-film events (panels/workshops/quiz/live) are filtered heuristically in both aggregation and API
-- `q` matches film title **or** director
+- `q` matches film title **or** director, ignoring case, accents and punctuation (`foldText` in `lib/filters.ts`). In the UI a new search covers every upcoming date until a tab or date is picked
 
 ## CI/CD
 

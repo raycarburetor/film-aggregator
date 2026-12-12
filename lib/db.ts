@@ -84,6 +84,8 @@ function mapRowToScreening(row: Record<string, any>): Screening {
     imdbId: obj.imdbId ? String(obj.imdbId) : undefined,
     rottenTomatoesPct: obj.rottenTomatoesPct == null ? null : (coerceNum(obj.rottenTomatoesPct) ?? null),
     letterboxdRating: obj.letterboxdRating == null ? null : (coerceNum(obj.letterboxdRating) ?? null),
+    formats: Array.isArray(obj.formats) && obj.formats.length ? obj.formats.map(String) : undefined,
+    soldOut: typeof obj.soldOut === 'boolean' ? obj.soldOut : undefined,
   }
   return s
 }

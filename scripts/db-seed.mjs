@@ -59,8 +59,13 @@ async function main() {
         tmdb_id integer null,
         imdb_id text null,
         rotten_tomatoes_pct integer null,
-        letterboxd_rating double precision null
+        letterboxd_rating double precision null,
+        formats text[] null,
+        sold_out boolean null
       );
+      -- Columns added after the table first shipped
+      alter table ${table} add column if not exists formats text[] null;
+      alter table ${table} add column if not exists sold_out boolean null;
       create index if not exists ${table}_screening_start_idx on ${table}(screening_start);
       create index if not exists ${table}_cinema_idx on ${table}(cinema);
     `
@@ -82,9 +87,9 @@ async function main() {
 
     const insertSql = `
       insert into ${table} (
-        id, film_title, cinema, screening_start, screening_end, booking_url, release_date, website_year, director, synopsis, genres, poster_path, tmdb_id, imdb_id, rotten_tomatoes_pct, letterboxd_rating
+        id, film_title, cinema, screening_start, screening_end, booking_url, release_date, website_year, director, synopsis, genres, poster_path, tmdb_id, imdb_id, rotten_tomatoes_pct, letterboxd_rating, formats, sold_out
       ) values (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18
       )
       on conflict (id) do update set
         film_title = excluded.film_title,
@@ -102,7 +107,9 @@ async function main() {
         imdb_id = excluded.imdb_id,
         rotten_tomatoes_pct = excluded.rotten_tomatoes_pct,
         -- Preserve existing DB rating if JSON has null/undefined
-        letterboxd_rating = coalesce(excluded.letterboxd_rating, ${table}.letterboxd_rating)
+        letterboxd_rating = coalesce(excluded.letterboxd_rating, ${table}.letterboxd_rating),
+        formats = excluded.formats,
+        sold_out = excluded.sold_out
     `
 
     // Batch in chunks to avoid huge single transaction
@@ -135,6 +142,8 @@ async function main() {
             it.imdbId ?? null,
             it.rottenTomatoesPct ?? null,
             it.letterboxdRating ?? null,
+            Array.isArray(it.formats) && it.formats.length ? it.formats.map(String) : null,
+            typeof it.soldOut === 'boolean' ? it.soldOut : null,
           ])
         }
         await client.query('commit')
