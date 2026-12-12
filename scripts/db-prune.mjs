@@ -1,5 +1,6 @@
-// Prune Postgres listings to match data/listings.json exactly (by id)
-// Usage: node scripts/db-prune.mjs
+// Prune Postgres listings to match data/listings.json (by id).
+// Past screenings always go; upcoming ones are guarded per cinema (see Safety 2).
+// Usage: node scripts/db-prune.mjs [--dry-run] [--force]
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs/promises'
@@ -53,7 +54,7 @@ async function main() {
     return
   }
 
-  // Safety: force flag to override both guards below.
+  // Safety: force flag to override the guards below.
   const force = process.argv.includes('--force') || /^(1|true|yes)$/i.test(String(process.env.PRUNE_FORCE || ''))
 
   // Safety 1: refuse to prune with a stale listings.json. Guards against the
@@ -68,33 +69,68 @@ async function main() {
 
   const client = await pool.connect()
   try {
-    const before = await client.query(`select count(*)::int as n from ${table}${scope ? ` where cinema = $1` : ''}`, scope ? [scope] : [])
-    const nBefore = before.rows[0]?.n ?? 0
+    const { rows } = await client.query(
+      `select id, cinema, coalesce(screening_start > now(), false) as upcoming from ${table}${scope ? ` where cinema = $1` : ''}`,
+      scope ? [scope] : [],
+    )
+    const keep = new Set(ids)
+    const scrapedCinemas = new Set(scoped.map((i) => String(i?.cinema || '')))
+    const toDelete = []
 
-    // Safety 2: dry-run the delete count first. Refuse if it exceeds threshold.
+    // Expired screenings are hidden by the app and never reappear in a scrape,
+    // so deleting them is always safe. They must not count towards the guard
+    // below: when they did, one gap in the cron pushed the delete share past
+    // the limit, the refusal left them in place, and it could never recover.
+    const byCinema = new Map()
+    for (const r of rows) {
+      if (!r.upcoming) {
+        if (!keep.has(r.id)) toDelete.push(r.id)
+        continue
+      }
+      const c = byCinema.get(r.cinema) || { upcoming: 0, missing: [] }
+      c.upcoming++
+      if (!keep.has(r.id)) c.missing.push(r.id)
+      byCinema.set(r.cinema, c)
+    }
+    const nPast = toDelete.length
+
+    // Safety 2: judge upcoming rows per cinema. A blocked scraper often exits 0
+    // with few or no items (BFI/Close-Up behind Cloudflare), so a cinema that
+    // lost too much keeps its rows; they expire by themselves. An empty scrape
+    // is never trusted, even with --force.
     const maxPct = Number(process.env.PRUNE_MAX_DELETE_PCT ?? 50)
-    const dryCountSql = scope
-      ? `select count(*)::int as n from ${table} where cinema = $2 and not (id = any($1))`
-      : `select count(*)::int as n from ${table} where not (id = any($1))`
-    const dryArgs = scope ? [ids, scope] : [ids]
-    const dry = await client.query(dryCountSql, dryArgs)
-    const nWouldDelete = dry.rows[0]?.n ?? 0
-    const pct = nBefore > 0 ? (nWouldDelete / nBefore) * 100 : 0
-    if (!force && Number.isFinite(maxPct) && maxPct > 0 && pct > maxPct) {
-      console.error(`[db-prune] Refusing to prune: would delete ${nWouldDelete}/${nBefore} rows (${pct.toFixed(1)}% > PRUNE_MAX_DELETE_PCT=${maxPct}).${scope ? ` scope=${scope}` : ''} Pass --force to override.`)
-      process.exitCode = 1
-      return
+    const guardOn = !force && Number.isFinite(maxPct) && maxPct > 0
+    let nCinemas = 0
+    let nHeld = 0
+    for (const [cinema, { upcoming, missing }] of byCinema) {
+      nCinemas++
+      if (!missing.length) continue
+      const pct = (missing.length / upcoming) * 100
+      const empty = !scrapedCinemas.has(cinema)
+      if (empty || (guardOn && pct > maxPct)) {
+        nHeld++
+        const why = empty ? 'scrape returned nothing' : `${pct.toFixed(1)}% > PRUNE_MAX_DELETE_PCT=${maxPct}`
+        console.warn(`[db-prune] Keeping ${missing.length}/${upcoming} unmatched upcoming rows for ${cinema}: ${why}`)
+        continue
+      }
+      toDelete.push(...missing)
     }
 
-    const deleteSql = scope
-      ? `delete from ${table} where cinema = $2 and not (id = any($1))`
-      : `delete from ${table} where not (id = any($1))`
-    const deleteArgs = scope ? [ids, scope] : [ids]
-    const res = await client.query(deleteSql, deleteArgs)
-    const nDeleted = res.rowCount || 0
-    const after = await client.query(`select count(*)::int as n from ${table}${scope ? ` where cinema = $1` : ''}`, scope ? [scope] : [])
-    const nAfter = after.rows[0]?.n ?? 0
-    console.log(`[db-prune]${scope ? ` cinema=${scope}:` : ''} Deleted ${nDeleted} rows; ${nBefore} -> ${nAfter}`)
+    const label = `[db-prune]${scope ? ` cinema=${scope}:` : ''}`
+    const detail = `${nPast} past, ${toDelete.length - nPast} upcoming`
+    if (process.argv.includes('--dry-run')) {
+      console.log(`${label} Dry run: would delete ${toDelete.length} rows (${detail}); ${rows.length} -> ${rows.length - toDelete.length}`)
+    } else {
+      const res = await client.query(`delete from ${table} where id = any($1)`, [toDelete])
+      const nDeleted = res.rowCount || 0
+      console.log(`${label} Deleted ${nDeleted} rows (${detail}); ${rows.length} -> ${rows.length - nDeleted}`)
+    }
+
+    // One blocked cinema is routine; every cinema tripping the guard is not.
+    if (nCinemas > 0 && nHeld === nCinemas) {
+      console.error('[db-prune] Every cinema tripped the guard; the scrape looks broken.')
+      process.exitCode = 1
+    }
   } finally {
     client.release()
     await pool.end().catch(() => {})

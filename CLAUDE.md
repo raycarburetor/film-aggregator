@@ -32,7 +32,7 @@ Scraper previews: `node scripts/preview-*.mjs` or the dev-only HTTP routes `GET 
 **Orchestrator is fail-soft.** `scripts/aggregate-all-db.mjs` runs each cinema script in a subprocess and continues on failure:
 - If **all** scrapers fail, DB seed/prune is skipped (preserves existing rows rather than wiping to empty).
 - If **some** scrapers fail, seed runs but the unscoped prune is skipped — stale rows for failed cinemas persist rather than vanishing from the UI.
-- `db-prune.mjs` has its own safety guards (mtime and max-delete-%) that can abort with non-zero exit; the orchestrator treats that as non-fatal.
+- `db-prune.mjs` always deletes past screenings, then guards upcoming rows **per cinema**: a cinema whose scrape came back empty, or that would lose more than `PRUNE_MAX_DELETE_PCT` (50) of its upcoming rows, keeps them and logs a warning (BFI/Close-Up are often blocked yet exit 0). It exits non-zero only for a stale `listings.json` or if every cinema trips the guard; the orchestrator carries on, but the CI run ends red. `--dry-run` prints the counts without deleting.
 
 **Per-cinema DB updates use `CINEMA_SCOPE`.** `db-seed.mjs` and `db-prune.mjs` read this env var to restrict upserts/deletes to one cinema — this is how `aggregate:<key>:db` scripts avoid touching other cinemas' rows.
 
